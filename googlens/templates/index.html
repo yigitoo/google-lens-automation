@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google Lens Data Extractor</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@300;400;500;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="header">
+        <div class="container">
+            <h1>Google Lens Data Extractor</h1>
+            <p>Enterprise-grade visual search data extraction and analysis platform</p>
+        </div>
+    </header>
+
+    <main class="main-content">
+        <div class="container">
+            <!-- Upload Section -->
+            <div class="card">
+                <h2>Upload Image</h2>
+                <form id="uploadForm" enctype="multipart/form-data">
+                    <div class="form-group">
+                        <label for="imageFile">Select Image File:</label>
+                        <input type="file" id="imageFile" name="image" accept="image/*" class="form-control" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="enhancementType">Enhancement Type:</label>
+                        <select id="enhancementType" name="enhancement_type" class="form-control">
+                            <option value="auto">Auto Enhancement</option>
+                            <option value="brightness">Brightness Enhancement</option>
+                            <option value="contrast">Contrast Enhancement</option>
+                            <option value="sharpness">Sharpness Enhancement</option>
+                            <option value="none">No Enhancement</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" id="extractText" name="extract_text" checked>
+                            Extract text using OCR
+                        </label>
+                    </div>
+
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" id="analyzeData" name="analyze_data" checked>
+                            Analyze extracted data
+                        </label>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">Start Extraction</button>
+                </form>
+            </div>
+
+            <!-- Drag & Drop Area -->
+            <div class="card">
+                <h2>Drag & Drop Upload</h2>
+                <div id="dropZone" class="upload-area">
+                    <div class="upload-icon">📁</div>
+                    <p>Drag and drop your image here or click to browse</p>
+                    <p><small>Supported formats: JPG, PNG, GIF, BMP, WEBP</small></p>
+                </div>
+            </div>
+
+            <!-- Progress Section -->
+            <div id="progressSection" class="card" style="display: none;">
+                <h2>Processing Progress</h2>
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p id="progressText">Initializing...</p>
+                    <div class="progress-bar">
+                        <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Results Section -->
+            <div id="resultsSection" class="card" style="display: none;">
+                <h2>Extraction Results</h2>
+                <div id="resultsContainer" class="results">
+                    <!-- Results will be populated here -->
+                </div>
+            </div>
+
+            <!-- Statistics Section -->
+            <div id="statsSection" class="card" style="display: none;">
+                <h2>Analysis Statistics</h2>
+                <div id="statsContainer" class="stats-grid">
+                    <!-- Statistics will be populated here -->
+                </div>
+            </div>
+
+            <!-- Error Section -->
+            <div id="errorSection" class="alert alert-error" style="display: none;">
+                <strong>Error:</strong> <span id="errorMessage"></span>
+            </div>
+
+            <!-- Success Section -->
+            <div id="successSection" class="alert alert-success" style="display: none;">
+                <strong>Success:</strong> <span id="successMessage"></span>
+            </div>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <div class="container">
+            <p>&copy; 2024 Google Lens Data Extractor. All rights reserved.</p>
+            <p>Built with ❤️ for enterprise-grade data extraction</p>
+            <p><a href="/docs">API Documentation</a> | <a href="/health">Health Check</a> | <a href="/metrics">Metrics</a></p>
+        </div>
+    </footer>
+
+    <script>
+        // Global variables
+        let currentUploadId = null;
+
+        // DOM elements
+        const uploadForm = document.getElementById('uploadForm');
+        const dropZone = document.getElementById('dropZone');
+        const progressSection = document.getElementById('progressSection');
+        const resultsSection = document.getElementById('resultsSection');
+        const statsSection = document.getElementById('statsSection');
+        const errorSection = document.getElementById('errorSection');
+        const successSection = document.getElementById('successSection');
+        const progressText = document.getElementById('progressText');
+        const progressFill = document.getElementById('progressFill');
+        const resultsContainer = document.getElementById('resultsContainer');
+        const statsContainer = document.getElementById('statsContainer');
+        const errorMessage = document.getElementById('errorMessage');
+        const successMessage = document.getElementById('successMessage');
+
+        // Event listeners
+        uploadForm.addEventListener('submit', handleFormSubmit);
+        dropZone.addEventListener('click', () => document.getElementById('imageFile').click());
+        dropZone.addEventListener('dragover', handleDragOver);
+        dropZone.addEventListener('dragleave', handleDragLeave);
+        dropZone.addEventListener('drop', handleDrop);
+
+        // Form submission handler
+        async function handleFormSubmit(event) {
+            event.preventDefault();
+
+            const formData = new FormData(uploadForm);
+            const file = formData.get('image');
+
+            if (!file) {
+                showError('Please select an image file');
+                return;
+            }
+
+            await startExtraction(formData);
+        }
+
+        // Drag and drop handlers
+        function handleDragOver(event) {
+            event.preventDefault();
+            dropZone.classList.add('dragover');
+        }
+
+        function handleDragLeave(event) {
+            event.preventDefault();
+            dropZone.classList.remove('dragover');
+        }
+
+        function handleDrop(event) {
+            event.preventDefault();
+            dropZone.classList.remove('dragover');
+
+            const files = event.dataTransfer.files;
+            if (files.length > 0) {
+                const file = files[0];
+                if (file.type.startsWith('image/')) {
+                    document.getElementById('imageFile').files = files;
+                    const formData = new FormData(uploadForm);
+                    startExtraction(formData);
+                } else {
+                    showError('Please select a valid image file');
+                }
+            }
+        }
+
+        // Start extraction process
+        async function startExtraction(formData) {
+            try {
+                hideAllSections();
+                showProgress('Uploading image...');
+
+                // Upload image
+                const uploadResponse = await fetch('/api/v1/scrape', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!uploadResponse.ok) {
+                    throw new Error(`Upload failed: ${uploadResponse.statusText}`);
+                }
+
+                const uploadResult = await uploadResponse.json();
+                currentUploadId = uploadResult.upload_id;
+
+                showProgress('Processing image...');
+                updateProgress(25);
+
+                // Poll for results
+                await pollForResults();
+
+            } catch (error) {
+                console.error('Extraction error:', error);
+                showError(error.message);
+            }
+        }
+
+        // Poll for results
+        async function pollForResults() {
+            if (!currentUploadId) return;
+
+            try {
+                const response = await fetch(`/api/v1/data/${currentUploadId}`);
+
+                if (!response.ok) {
+                    throw new Error(`Failed to fetch results: ${response.statusText}`);
+                }
+
+                const result = await response.json();
+
+                if (result.status === 'completed') {
+                    showProgress('Analysis complete!');
+                    updateProgress(100);
+
+                    setTimeout(() => {
+                        displayResults(result.data);
+                        showSuccess('Image processed successfully!');
+                    }, 1000);
+
+                } else if (result.status === 'processing') {
+                    const progress = result.progress || 0;
+                    showProgress(`Processing... ${progress}%`);
+                    updateProgress(25 + (progress * 0.75));
+
+                    // Continue polling
+                    setTimeout(pollForResults, 2000);
+
+                } else if (result.status === 'failed') {
+                    throw new Error(result.error || 'Processing failed');
+                }
+
+            } catch (error) {
+                console.error('Polling error:', error);
+                showError(error.message);
+            }
+        }
+
+        // Display results
+        function displayResults(data) {
+            hideProgress();
+            showResults();
+
+            // Clear previous results
+            resultsContainer.innerHTML = '';
+
+            // Display descriptions
+            if (data.descriptions && data.descriptions.length > 0) {
+                const descSection = document.createElement('div');
+                descSection.innerHTML = '<h3>Descriptions</h3>';
+
+                data.descriptions.forEach((desc, index) => {
+                    const descItem = document.createElement('div');
+                    descItem.className = 'result-item';
+                    descItem.innerHTML = `
+                        <h4>Description ${index + 1}</h4>
+                        <p>${desc.text}</p>
+                        <div class="metadata">Source: ${desc.source}</div>
+                    `;
+                    descSection.appendChild(descItem);
+                });
+
+                resultsContainer.appendChild(descSection);
+            }
+
+            // Display links
+            if (data.links && data.links.length > 0) {
+                const linksSection = document.createElement('div');
+                linksSection.innerHTML = '<h3>Links</h3>';
+
+                data.links.forEach((link, index) => {
+                    const linkItem = document.createElement('div');
+                    linkItem.className = 'result-item';
+                    linkItem.innerHTML = `
+                        <h4>Link ${index + 1}</h4>
+                        <p><a href="${link.url}" target="_blank">${link.text}</a></p>
+                        <div class="metadata">Domain: ${link.domain} | Type: ${link.link_type}</div>
+                    `;
+                    linksSection.appendChild(linkItem);
+                });
+
+                resultsContainer.appendChild(linksSection);
+            }
+
+            // Display similar images
+            if (data.similar_images && data.similar_images.length > 0) {
+                const imagesSection = document.createElement('div');
+                imagesSection.innerHTML = '<h3>Similar Images</h3>';
+
+                data.similar_images.forEach((img, index) => {
+                    const imgItem = document.createElement('div');
+                    imgItem.className = 'result-item';
+                    imgItem.innerHTML = `
+                        <h4>Image ${index + 1}</h4>
+                        <img src="${img.url}" alt="${img.alt_text}" style="max-width: 200px; height: auto;">
+                        <p>${img.alt_text}</p>
+                        <div class="metadata">Type: ${img.image_type}</div>
+                    `;
+                    imagesSection.appendChild(imgItem);
+                });
+
+                resultsContainer.appendChild(imagesSection);
+            }
+
+            // Display analysis if available
+            if (data.analysis) {
+                displayAnalysis(data.analysis);
+            }
+        }
+
+        // Display analysis statistics
+        function displayAnalysis(analysis) {
+            showStats();
+            statsContainer.innerHTML = '';
+
+            // Basic stats
+            if (analysis.basic_stats) {
+                const stats = analysis.basic_stats;
+                addStatCard('Total Descriptions', stats.total_descriptions || 0);
+                addStatCard('Total Links', stats.total_links || 0);
+                addStatCard('Similar Images', stats.total_similar_images || 0);
+                addStatCard('Text Length', stats.total_text_length || 0);
+            }
+
+            // Quality score
+            if (analysis.quality_score !== undefined) {
+                addStatCard('Quality Score', `${analysis.quality_score.toFixed(1)}%`);
+            }
+
+            // Text analysis
+            if (analysis.text_analysis && analysis.text_analysis.sentiment_score !== undefined) {
+                const sentiment = analysis.text_analysis.sentiment_category || 'neutral';
+                addStatCard('Sentiment', sentiment.charAt(0).toUpperCase() + sentiment.slice(1));
+            }
+        }
+
+        // Add stat card
+        function addStatCard(label, value) {
+            const statCard = document.createElement('div');
+            statCard.className = 'stat-card';
+            statCard.innerHTML = `
+                <div class="stat-number">${value}</div>
+                <div class="stat-label">${label}</div>
+            `;
+            statsContainer.appendChild(statCard);
+        }
+
+        // UI helper functions
+        function showProgress(message) {
+            progressText.textContent = message;
+            progressSection.style.display = 'block';
+        }
+
+        function hideProgress() {
+            progressSection.style.display = 'none';
+        }
+
+        function updateProgress(percentage) {
+            progressFill.style.width = `${percentage}%`;
+        }
+
+        function showResults() {
+            resultsSection.style.display = 'block';
+        }
+
+        function showStats() {
+            statsSection.style.display = 'block';
+        }
+
+        function showError(message) {
+            errorMessage.textContent = message;
+            errorSection.style.display = 'block';
+            hideProgress();
+        }
+
+        function showSuccess(message) {
+            successMessage.textContent = message;
+            successSection.style.display = 'block';
+        }
+
+        function hideAllSections() {
+            progressSection.style.display = 'none';
+            resultsSection.style.display = 'none';
+            statsSection.style.display = 'none';
+            errorSection.style.display = 'none';
+            successSection.style.display = 'none';
+        }
+
+        // Auto-hide alerts after 5 seconds
+        setInterval(() => {
+            if (errorSection.style.display === 'block') {
+                errorSection.style.display = 'none';
+            }
+            if (successSection.style.display === 'block') {
+                successSection.style.display = 'none';
+            }
+        }, 5000);
+    </script>
+</body>
+</html>
